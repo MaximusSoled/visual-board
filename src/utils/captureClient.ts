@@ -158,6 +158,52 @@ export function isAdLibraryUrl(rawUrl: string): boolean {
 }
 
 export const CAPTURE_API_STORAGE_KEY = 'visual_board_capture_api'
+const LOCAL_CAPTURE_API_URL = 'http://localhost:5174/api/capture'
+
+let cachedAutoBase: { base: string; checkedAt: number } | null = null
+
+async function isLocalCaptureAlive(): Promise<boolean> {
+  try {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 900)
+    const res = await fetch(`${LOCAL_CAPTURE_API_URL}/health`, {
+      method: 'GET',
+      signal: controller.signal,
+    })
+    clearTimeout(timer)
+    if (!res.ok) return false
+    const data = (await res.json()) as { ok?: boolean }
+    return Boolean(data?.ok)
+  } catch {
+    return false
+  }
+}
+
+export async function resolveCaptureApiBase(): Promise<string> {
+  try {
+    const custom = localStorage.getItem(CAPTURE_API_STORAGE_KEY)?.trim()
+    if (custom) {
+      return custom.replace(/\/+$/, '')
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+
+  const now = Date.now()
+  if (cachedAutoBase && now - cachedAutoBase.checkedAt < 10_000) {
+    return cachedAutoBase.base
+  }
+
+  if (await isLocalCaptureAlive()) {
+    cachedAutoBase = { base: LOCAL_CAPTURE_API_URL, checkedAt: now }
+    return LOCAL_CAPTURE_API_URL
+  }
+
+  const envBase =
+    import.meta.env.VITE_CAPTURE_API_URL?.trim().replace(/\/+$/, '') || '/api/capture'
+  cachedAutoBase = { base: envBase, checkedAt: now }
+  return envBase
+}
 
 export function getCaptureApiBase(): string {
   try {
@@ -167,6 +213,9 @@ export function getCaptureApiBase(): string {
     }
   } catch {
     // Ignore storage access errors
+  }
+  if (cachedAutoBase) {
+    return cachedAutoBase.base
   }
   return import.meta.env.VITE_CAPTURE_API_URL?.trim().replace(/\/+$/, '') || '/api/capture'
 }
@@ -193,7 +242,7 @@ export function resolveCaptureFileUrl(downloadUrl: string): string {
 }
 
 export async function checkCaptureHealth(): Promise<CaptureHealthResponse> {
-  const base = getCaptureApiBase()
+  const base = await resolveCaptureApiBase()
   const response = await fetch(`${base}/health`, { method: 'GET' })
   if (!response.ok) {
     throw new Error(`Servidor de captura indisponível (HTTP ${response.status}).`)
@@ -205,7 +254,7 @@ export async function capturePage(
   url: string,
   downloadVsl = true,
 ): Promise<CapturePageResponse> {
-  const base = getCaptureApiBase()
+  const base = await resolveCaptureApiBase()
   let response: Response
   try {
     response = await fetch(`${base}/page`, {
@@ -238,7 +287,7 @@ export async function captureAdLibrary(
   url: string,
   maxScrolls = 5,
 ): Promise<CaptureAdLibraryResponse> {
-  const base = getCaptureApiBase()
+  const base = await resolveCaptureApiBase()
   let response: Response
   try {
     response = await fetch(`${base}/ad-library`, {
@@ -278,7 +327,7 @@ export async function captureQuiz(
   url: string,
   maxSteps = 120,
 ): Promise<CaptureQuizResponse> {
-  const base = getCaptureApiBase()
+  const base = await resolveCaptureApiBase()
   let startRes: Response
   try {
     startRes = await fetch(`${base}/quiz/start`, {
