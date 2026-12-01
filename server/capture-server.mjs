@@ -3114,7 +3114,7 @@ async function downloadVslFromCandidates(candidatesMap, targetUrl, downloadVsl =
 
 const quizJobs = new Map()
 
-async function runQuizCaptureJob(targetUrl, maxSteps, budgetMs = 90_000, onProgress) {
+async function runQuizCaptureJob(targetUrl, maxSteps, budgetMs = 90_000) {
   const candidatesMap = new Map()
   const addQuizCandidate = (url, meta = {}) => {
     const valid = validateHttpUrl(url)
@@ -3310,12 +3310,6 @@ async function runQuizCaptureJob(targetUrl, maxSteps, budgetMs = 90_000, onProgr
               targetScreenshots.push(
                 `data:image/jpeg;base64,${stepBuffer.toString('base64')}`,
               )
-              onProgress?.({
-                step: targetScreenshots.length,
-                phase: CHECKOUT_URL_RE.test(page.url())
-                  ? 'Checkout detectado!'
-                  : `Capturando passo ${targetScreenshots.length}...`,
-              })
               advanced = true
               break
             }
@@ -3615,18 +3609,9 @@ async function handleStartQuizJob(req, res) {
   }
 
   const jobId = `quiz-${now}-${Math.random().toString(36).slice(2, 8)}`
-  quizJobs.set(jobId, {
-    status: 'running',
-    createdAt: now,
-    progress: { step: 0, phase: 'Abrindo quiz...' },
-  })
+  quizJobs.set(jobId, { status: 'running', createdAt: now })
 
-  void runQuizCaptureJob(targetUrl, maxSteps, 165_000, (progress) => {
-    const curr = quizJobs.get(jobId)
-    if (curr && curr.status === 'running') {
-      quizJobs.set(jobId, { ...curr, progress })
-    }
-  })
+  void runQuizCaptureJob(targetUrl, maxSteps, 165_000)
     .then((result) => {
       quizJobs.set(jobId, { status: 'done', createdAt: now, result })
     })
@@ -3649,7 +3634,7 @@ async function handleGetQuizJobStatus(reqUrl, res) {
     return
   }
   if (job.status === 'running') {
-    sendJson(res, 200, { ok: true, status: 'running', progress: job.progress })
+    sendJson(res, 200, { ok: true, status: 'running' })
     return
   }
   if (job.status === 'error') {

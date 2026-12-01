@@ -17,7 +17,6 @@ export interface BoardActionsContextValue {
   openDocument: (nodeId: string) => void
   mapAdLandingPage?: (url: string, sourceNodeId: string) => void
   spawnConnectedCheckout?: (sourceNodeId: string, checkoutUrl: string) => void
-  openFunnelStoryboard?: (nodeId: string) => void
   subboardItemCounts: Record<string, BoardBreakdownCount>
   sharePermission?: SharePermission | null
   canEdit: boolean

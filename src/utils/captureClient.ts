@@ -277,7 +277,6 @@ export async function captureAdLibrary(
 export async function captureQuiz(
   url: string,
   maxSteps = 120,
-  onProgress?: (progress: { step: number; phase: string }) => void,
 ): Promise<CaptureQuizResponse> {
   const base = getCaptureApiBase()
   let startRes: Response
@@ -344,14 +343,8 @@ export async function captureQuiz(
 
     const statusPayload = (await statusRes.json()) as CaptureQuizResponse & {
       status?: 'running' | 'done' | 'error'
-      progress?: { step: number; phase: string }
     }
-    if (statusPayload.status === 'running') {
-      if (statusPayload.progress) {
-        onProgress?.(statusPayload.progress)
-      }
-      continue
-    }
+    if (statusPayload.status === 'running') continue
     if (!statusRes.ok || !statusPayload.ok || statusPayload.status === 'error') {
       throw new Error(
         statusPayload.error || `Falha na captura do quiz (HTTP ${statusRes.status}).`,

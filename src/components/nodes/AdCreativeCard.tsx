@@ -1,6 +1,6 @@
 import { memo, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Handle, Position, useViewport, type NodeProps } from '@xyflow/react'
+import { Handle, Position, type NodeProps } from '@xyflow/react'
 import {
   ChevronDown,
   ChevronUp,
@@ -46,15 +46,8 @@ function normalizeHttpUrl(raw: string): string | null {
 }
 
 function AdCreativeCardComponent({ id, data, selected }: NodeProps<AdCreativeNode>) {
-  const {
-    updateNodeData,
-    deleteNode,
-    mapAdLandingPage,
-    openFunnelStoryboard,
-    canEdit,
-    canDownload,
-  } = useBoardActions()
-  const isZoomedOut = useViewport().zoom < 0.48
+  const { updateNodeData, deleteNode, mapAdLandingPage, canEdit, canDownload } =
+    useBoardActions()
   const [copyExpanded, setCopyExpanded] = useState(false)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [showLpInput, setShowLpInput] = useState(false)
@@ -165,55 +158,20 @@ function AdCreativeCardComponent({ id, data, selected }: NodeProps<AdCreativeNod
           </span>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
-          {openFunnelStoryboard && (
-            <button
-              type="button"
-              onClick={() => openFunnelStoryboard(id)}
-              className={`nodrag inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] font-medium text-indigo-200 hover:bg-indigo-500/15 border border-indigo-400/20 transition-opacity cursor-pointer ${
-                selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-              }`}
-              title="Ver jornada completa do funil"
-            >
-              <GitBranch className="w-3 h-3" />
-              Jornada
-            </button>
-          )}
-          {canEdit && (
-            <button
-              type="button"
-              onClick={() => deleteNode(id)}
-              className={`nodrag p-1 rounded-md text-zinc-500 hover:text-rose-300 hover:bg-rose-500/10 transition-opacity cursor-pointer shrink-0 ${
-                selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-              }`}
-              title="Remover criativo"
-              aria-label="Remover criativo"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => deleteNode(id)}
+            className="nodrag p-1 rounded-md text-zinc-500 hover:text-rose-300 hover:bg-rose-500/10 transition-colors opacity-0 group-hover:opacity-100 cursor-pointer shrink-0"
+            title="Remover criativo"
+            aria-label="Remover criativo"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
-      {isZoomedOut ? (
-        <div className="p-4 space-y-2.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
-            Criativo #{data.rank}
-          </div>
-          <div className="text-lg font-bold text-zinc-100 leading-snug line-clamp-2">
-            {data.advertiserName || 'Anunciante'}
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold tabular-nums">
-            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/25 text-amber-200">
-              {data.duplicateCount >= 2 ? `${data.duplicateCount}x ativos` : '1 ativo'}
-            </span>
-            <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/25 text-sky-200">
-              {data.daysOnline}d online
-            </span>
-          </div>
-        </div>
-      ) : (
-      /* Body */
+      {/* Body */}
       <div className="p-3.5 space-y-2.5">
         {/* Winner Metrics Strip */}
         <div className="flex flex-wrap items-center gap-1.5">
@@ -413,7 +371,6 @@ function AdCreativeCardComponent({ id, data, selected }: NodeProps<AdCreativeNod
           </div>
         )}
       </div>
-      )}
 
       {/* Full-Screen Image Lightbox */}
       {lightboxOpen &&
