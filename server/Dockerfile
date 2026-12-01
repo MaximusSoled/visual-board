@@ -11,10 +11,13 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 COPY package*.json ./
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN npm ci --omit=dev && npx playwright install chromium --with-deps
 
 COPY server ./server
-ENV CAPTURE_PORT=5174
-EXPOSE 5174
+RUN mkdir -p /app/downloads && chmod -R 777 /app/downloads /app/server /ms-playwright
+ENV PORT=7860
+ENV CAPTURE_PORT=7860
+EXPOSE 7860
 
 CMD ["node", "server/capture-server.mjs"]
