@@ -1557,13 +1557,60 @@ export function BoardCanvas() {
   const spawnConnectedCheckout = useCallback(
     (sourceNodeId: string, checkoutUrl: string) => {
       if (!canEdit || !checkoutUrl) return
-      const alreadyExists = latestNodesRef.current.some(
-        (n) => n.type === 'link' && n.data.url === checkoutUrl,
-      )
-      if (alreadyExists) return
+      const normalizedTarget = normalizeFunnelUrl(checkoutUrl) || checkoutUrl
 
       const sourceNode = latestNodesRef.current.find((n) => n.id === sourceNodeId)
       if (!sourceNode) return
+
+      // Check if sourceNode already connects to any checkout node OR if a checkout node with the same URL already exists
+      const connectedCheckout = latestEdgesRef.current
+        .filter((e) => e.source === sourceNodeId)
+        .map((e) => latestNodesRef.current.find((n) => n.id === e.target))
+        .find((n): n is LinkNode => Boolean(n && n.type === 'link' && n.data.funnelStage === 'checkout'))
+
+      if (connectedCheckout) {
+        if (
+          connectedCheckout.data.captureStatus === 'error' ||
+          !connectedCheckout.data.screenshots?.length
+        ) {
+          void autoCaptureLinkNode(
+            connectedCheckout.id,
+            checkoutUrl,
+            connectedCheckout.data.title || 'Checkout',
+            false,
+          )
+        }
+        return
+      }
+
+      const existingCheckout = latestNodesRef.current.find(
+        (n): n is LinkNode =>
+          n.type === 'link' &&
+          (n.data.url === checkoutUrl ||
+            (normalizedTarget !== '' && normalizeFunnelUrl(n.data.url) === normalizedTarget)),
+      )
+
+      const boardId = currentBoardIdRef.current
+      if (existingCheckout) {
+        const edgeExists = latestEdgesRef.current.some(
+          (e) => e.source === sourceNodeId && e.target === existingCheckout.id,
+        )
+        if (!edgeExists) {
+          const newEdge: BoardEdge = {
+            id: `edge-${crypto.randomUUID()}`,
+            source: sourceNodeId,
+            target: existingCheckout.id,
+            sourceHandle: 'right',
+            targetHandle: 'left',
+            type: 'labeled',
+            markerEnd: { type: MarkerType.ArrowClosed, color: '#10B981' },
+            data: { label: 'Checkout', color: '#10B981' },
+          }
+          setEdges((prev) => addEdge(newEdge, prev))
+          void runPersist(() => upsertEdgeRecord(boardId, newEdge))
+        }
+        return
+      }
 
       const newCheckoutNode: LinkNode = {
         id: `link-${crypto.randomUUID()}`,
@@ -1585,7 +1632,6 @@ export function BoardCanvas() {
 
       addNodeToCanvas(newCheckoutNode)
 
-      const boardId = currentBoardIdRef.current
       const newEdge: BoardEdge = {
         id: `edge-${crypto.randomUUID()}`,
         source: sourceNodeId,
@@ -1893,7 +1939,66 @@ export function BoardCanvas() {
 
       if (imageFiles.length > 0) {
         e.preventDefault()
-        void createImageNodesFromFiles(imageFiles)
+        void (async () => {
+          const dataUrls: string[] = []
+          for (const file of imageFiles) {
+            try {
+              dataUrls.push(await readImageFileAsDataUrl(file))
+            } catch {
+              // ignore unreadable image
+            }
+          }
+          if (dataUrls.length === 0) return
+
+          const currentNodes = latestNodesRef.current
+          const selectedLink = currentNodes.find(
+            (n): n is LinkNode => n.type === 'link' && Boolean(n.selected),
+          )
+          const emptyLink = !selectedLink
+            ? currentNodes.find(
+                (n): n is LinkNode =>
+                  n.type === 'link' &&
+                  (!n.data.screenshots || n.data.screenshots.length === 0),
+              )
+            : undefined
+          const targetLink = selectedLink || emptyLink
+
+          if (targetLink) {
+            const existing = targetLink.data.screenshots ?? []
+            updateNodeData(targetLink.id, {
+              screenshots: [...existing, ...dataUrls],
+              captureStatus: 'done',
+            })
+            showToast('Print adicionado ao card de página!')
+            return
+          }
+
+          const hasAnyLinkCard = currentNodes.some((n) => n.type === 'link')
+          if (!hasAnyLinkCard) {
+            const position = getCenterPosition(150, 140)
+            const newLinkNode: LinkNode = {
+              id: `link-${crypto.randomUUID()}`,
+              type: 'link',
+              position,
+              dragHandle: '.note-drag-handle',
+              selected: true,
+              data: {
+                url: '',
+                title: 'Página / VSL',
+                description: '',
+                accent: 'indigo',
+                funnelStage: 'vsl',
+                screenshots: dataUrls,
+                captureStatus: 'done',
+              },
+            }
+            addNodeToCanvas(newLinkNode)
+            showToast('Card de página criado com o print colado!')
+            return
+          }
+
+          void createImageNodesFromFiles(imageFiles)
+        })()
         return
       }
 

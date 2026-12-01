@@ -10,7 +10,6 @@ import {
   ExternalLink,
   Globe,
   GripHorizontal,
-  ImagePlus,
   Loader2,
   Maximize2,
   Monitor,
@@ -1112,18 +1111,6 @@ function LinkCardComponent({ id, data, selected }: NodeProps<LinkNode>) {
                       </a>
                     )}
                   </div>
-                )}
-
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    title="Adicionar print(s) ou telas de Quiz (também aceita arrastar ou Ctrl+V)"
-                    className="ml-auto inline-flex items-center justify-center gap-1 h-7 px-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] hover:border-white/20 text-[11px] font-medium text-zinc-300 whitespace-nowrap transition-colors cursor-pointer shrink-0"
-                  >
-                    <ImagePlus className="w-3 h-3 text-indigo-300 shrink-0" />
-                    + Print
-                  </button>
                 )}
               </div>
             )}
