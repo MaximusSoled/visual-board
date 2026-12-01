@@ -19,7 +19,7 @@ const SNAPSHOTS_DIR = path.join(DOWNLOADS_DIR, 'snapshots')
 const ADS_DIR = path.join(DOWNLOADS_DIR, 'ads')
 const SHARES_DIR = path.join(DOWNLOADS_DIR, 'shares')
 const R2_CONFIG_PATH = path.join(__dirname, 'r2-config.json')
-const PORT = Number(process.env.CAPTURE_PORT || 5174)
+const PORT = Number(process.env.PORT || process.env.CAPTURE_PORT || 5174)
 
 function getR2Config() {
   let fileConfig = {}
