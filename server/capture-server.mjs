@@ -20,6 +20,17 @@ const ADS_DIR = path.join(DOWNLOADS_DIR, 'ads')
 const SHARES_DIR = path.join(DOWNLOADS_DIR, 'shares')
 const R2_CONFIG_PATH = path.join(__dirname, 'r2-config.json')
 const PORT = Number(process.env.PORT || process.env.CAPTURE_PORT || 5174)
+const CHROMIUM_LAUNCH_ARGS = [
+  '--no-sandbox',
+  '--disable-setuid-sandbox',
+  '--disable-dev-shm-usage',
+  '--disable-gpu',
+  '--disable-extensions',
+  '--disable-background-networking',
+  '--disable-default-apps',
+  '--mute-audio',
+  '--no-first-run',
+]
 
 function getR2Config() {
   let fileConfig = {}
@@ -1223,11 +1234,7 @@ async function handleCapturePage(req, res) {
   try {
     browser = await chromium.launch({
       headless: true,
-      args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage',
-      ],
+      args: CHROMIUM_LAUNCH_ARGS,
     })
     const context = await browser.newContext({
       userAgent: DESKTOP_USER_AGENT,
@@ -2022,11 +2029,7 @@ async function handleCaptureAdLibrary(req, res) {
   try {
     browser = await chromium.launch({
       headless: true,
-      args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage',
-      ],
+      args: CHROMIUM_LAUNCH_ARGS,
     })
 
     const context = await browser.newContext({
@@ -3426,11 +3429,7 @@ async function runQuizCaptureJob(targetUrl, maxSteps, budgetMs = 90_000) {
   try {
     browser = await chromium.launch({
       headless: true,
-      args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage',
-      ],
+      args: CHROMIUM_LAUNCH_ARGS,
     })
 
     const runDesktopQuiz = async () => {
@@ -3658,6 +3657,11 @@ const server = http.createServer(async (req, res) => {
 
   const reqUrl = new URL(req.url || '/', `http://localhost:${PORT}`)
   const pathname = reqUrl.pathname
+
+  if (req.method === 'GET' && (pathname === '/' || pathname === '/healthz')) {
+    sendJson(res, 200, { ok: true, service: 'visual-board-capture' })
+    return
+  }
 
   if (req.method === 'POST' && pathname === '/api/share') {
     await handleCreateShare(req, res)
