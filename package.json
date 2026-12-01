@@ -1,0 +1,37 @@
+{
+  "name": "visual-board",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -n web,cap -c cyan,magenta \"npm run dev:web\" \"npm run dev:capture\"",
+    "dev:web": "vite",
+    "dev:capture": "node server/capture-server.mjs",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1180.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@xyflow/react": "^13.0.3",
+    "dexie": "^4.4.7",
+    "html-to-image": "^1.11.13",
+    "jszip": "^3.10.2",
+    "lucide-react": "^1.84.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "concurrently": "^10.0.7",
+    "oxlint": "^1.94.0",
+    "playwright": "^1.65.1",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
+  }
+}

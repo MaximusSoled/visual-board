@@ -1,0 +1,12 @@
+name = "visual-board"
+pages_build_output_dir = "dist"
+compatibility_date = "2025-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "visual-board-db"
+database_id = "b5efe661-b066-43b1-81e6-5d57ed275960"
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "visual-board-media"
