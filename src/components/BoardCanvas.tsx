@@ -115,6 +115,8 @@ import { SubboardCard } from './nodes/SubboardCard'
 import { SwatchCard } from './nodes/SwatchCard'
 import { TodoCard } from './nodes/TodoCard'
 import { DocumentEditorModal } from './ui/DocumentEditorModal'
+import { FunnelHud, type FunnelFilterMode } from './ui/FunnelHud'
+import { FunnelStoryboardModal } from './ui/FunnelStoryboardModal'
 import { SearchModal } from './ui/SearchModal'
 import { SettingsModal } from './ui/SettingsModal'
 import { ShareModal } from './ui/ShareModal'
@@ -2763,6 +2765,258 @@ export function BoardCanvas() {
     return found ?? null
   }, [activeDocumentId, nodes])
 
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null)
+  const [funnelFilterMode, setFunnelFilterMode] = useState<FunnelFilterMode>('all')
+  const [storyboardRootNodeId, setStoryboardRootNodeId] = useState<string | null>(null)
+
+  const openFunnelStoryboard = useCallback((nodeId: string) => {
+    setStoryboardRootNodeId(nodeId)
+  }, [])
+
+  const funnelStats = useMemo(() => {
+    let adsCount = 0
+    let pagesCount = 0
+    let checkoutsCount = 0
+    const tickets: number[] = []
+    for (const node of nodes) {
+      if (node.type === 'adcreative') {
+        adsCount++
+      } else if (node.type === 'link') {
+        if (node.data.funnelStage === 'checkout') {
+          checkoutsCount++
+        } else {
+          pagesCount++
+        }
+        const rawPrice = node.data.checkoutPrice || node.data.price
+        if (rawPrice) {
+          const parsed = Number(
+            rawPrice.replace(/[^\d.,]/g, '').replace(/\./g, '').replace(',', '.'),
+          )
+          if (Number.isFinite(parsed) && parsed > 0) {
+            tickets.push(parsed)
+          }
+        }
+      }
+    }
+    let ticketLabel: string | null = null
+    if (tickets.length === 1) {
+      ticketLabel = `Ticket R$ ${tickets[0]}`
+    } else if (tickets.length > 1) {
+      const min = Math.min(...tickets)
+      const max = Math.max(...tickets)
+      ticketLabel = min === max ? `Ticket R$ ${min}` : `Ticket R$ ${min}–R$ ${max}`
+    }
+    return { adsCount, pagesCount, checkoutsCount, ticketLabel }
+  }, [nodes])
+
+  const activeFocusNodeId = useMemo(() => {
+    if (hoveredNodeId) return hoveredNodeId
+    const selected = nodes.filter((n) => n.selected)
+    return selected.length === 1 ? selected[0].id : null
+  }, [hoveredNodeId, nodes])
+
+  const { displayNodes, displayEdges } = useMemo(() => {
+    let visibleSet: Set<string> | null = null
+
+    if (funnelFilterMode === 'scaling_ads') {
+      visibleSet = new Set<string>()
+      for (const n of nodes) {
+        if (n.type === 'adcreative' && n.data.duplicateCount >= 2) {
+          visibleSet.add(n.id)
+        }
+      }
+    } else if (funnelFilterMode === 'complete_funnels') {
+      visibleSet = new Set<string>()
+      const checkoutIds = nodes
+        .filter((n) => n.type === 'link' && n.data.funnelStage === 'checkout')
+        .map((n) => n.id)
+      const q = [...checkoutIds]
+      for (const id of q) visibleSet.add(id)
+      while (q.length > 0) {
+        const curr = q.shift()!
+        for (const e of edges) {
+          if (e.target === curr && !visibleSet.has(e.source)) {
+            visibleSet.add(e.source)
+            q.push(e.source)
+          }
+          if (e.source === curr && !visibleSet.has(e.target)) {
+            visibleSet.add(e.target)
+            q.push(e.target)
+          }
+        }
+      }
+    }
+
+    let chainNodes: Set<string> | null = null
+    let chainEdges: Set<string> | null = null
+    if (activeFocusNodeId) {
+      chainNodes = new Set<string>([activeFocusNodeId])
+      chainEdges = new Set<string>()
+      const q = [activeFocusNodeId]
+      while (q.length > 0) {
+        const curr = q.shift()!
+        for (const e of edges) {
+          if (e.source === curr) {
+            chainEdges.add(e.id)
+            if (!chainNodes.has(e.target)) {
+              chainNodes.add(e.target)
+              q.push(e.target)
+            }
+          }
+          if (e.target === curr) {
+            chainEdges.add(e.id)
+            if (!chainNodes.has(e.source)) {
+              chainNodes.add(e.source)
+              q.push(e.source)
+            }
+          }
+        }
+      }
+      // Only dim when the focused node actually has connections or is a funnel card
+      if (chainNodes.size <= 1 && !visibleSet) {
+        chainNodes = null
+        chainEdges = null
+      }
+    }
+
+    const mappedNodes = nodes.map((node) => {
+      const passesFilter = !visibleSet || visibleSet.has(node.id)
+      const inChain = !chainNodes || chainNodes.has(node.id)
+      const dimmed = !passesFilter || !inChain
+      return {
+        ...node,
+        style: {
+          ...node.style,
+          opacity: dimmed ? 0.22 : 1,
+          transition: 'opacity 180ms ease',
+        },
+      }
+    })
+
+    const mappedEdges = edges.map((edge) => {
+      const inChain = !chainEdges || chainEdges.has(edge.id)
+      const passesFilter =
+        !visibleSet || (visibleSet.has(edge.source) && visibleSet.has(edge.target))
+      const highlighted = Boolean(chainEdges && chainEdges.has(edge.id))
+      return {
+        ...edge,
+        animated: highlighted || edge.animated,
+        style: {
+          ...edge.style,
+          opacity: inChain && passesFilter ? 1 : 0.14,
+          strokeWidth: highlighted ? 2.5 : undefined,
+          transition: 'opacity 180ms ease',
+        },
+      }
+    })
+
+    return { displayNodes: mappedNodes, displayEdges: mappedEdges }
+  }, [nodes, edges, activeFocusNodeId, funnelFilterMode])
+
+  const handleAutoLayoutFunnels = useCallback(() => {
+    const funnelNodes = nodes.filter(
+      (n) => n.type === 'adcreative' || n.type === 'link',
+    )
+    if (funnelNodes.length === 0) return
+
+    const funnelSet = new Set(funnelNodes.map((n) => n.id))
+    const nodeMap = new Map(funnelNodes.map((n) => [n.id, n]))
+    const visited = new Set<string>()
+    const components: BoardNode[][] = []
+
+    for (const n of funnelNodes) {
+      if (visited.has(n.id)) continue
+      const comp: BoardNode[] = []
+      const q = [n.id]
+      visited.add(n.id)
+      while (q.length > 0) {
+        const curr = q.shift()!
+        const nodeObj = nodeMap.get(curr)
+        if (nodeObj) comp.push(nodeObj)
+        for (const e of edges) {
+          if (e.source === curr && funnelSet.has(e.target) && !visited.has(e.target)) {
+            visited.add(e.target)
+            q.push(e.target)
+          }
+          if (e.target === curr && funnelSet.has(e.source) && !visited.has(e.source)) {
+            visited.add(e.source)
+            q.push(e.source)
+          }
+        }
+      }
+      components.push(comp)
+    }
+
+    const stageCol = (n: BoardNode) => {
+      if (n.type === 'adcreative') return 0
+      if (n.type === 'link') {
+        if (n.data.funnelStage === 'presell') return 1
+        if (n.data.funnelStage === 'checkout') return 3
+        return 2
+      }
+      return 2
+    }
+
+    const nextPositions = new Map<string, { x: number; y: number }>()
+    let cursorY = 120
+
+    for (const comp of components) {
+      const cols = new Map<number, BoardNode[]>()
+      for (const n of comp) {
+        const c = stageCol(n)
+        const list = cols.get(c) || []
+        list.push(n)
+        cols.set(c, list)
+      }
+      const sortedColKeys = Array.from(cols.keys()).sort((a, b) => a - b)
+      let maxRows = 1
+      sortedColKeys.forEach((colKey, colIdx) => {
+        const list = cols.get(colKey) || []
+        maxRows = Math.max(maxRows, list.length)
+        list.forEach((n, rowIdx) => {
+          nextPositions.set(n.id, {
+            x: 120 + colIdx * 420,
+            y: cursorY + rowIdx * 440,
+          })
+        })
+      })
+      cursorY += maxRows * 440 + 120
+    }
+
+    setNodes((prev) =>
+      prev.map((n) => {
+        const pos = nextPositions.get(n.id)
+        return pos ? { ...n, position: pos } : n
+      }),
+    )
+
+    const tree = sharedTreeRef.current
+    if (tree) {
+      const now = Date.now()
+      for (const [id, pos] of nextPositions.entries()) {
+        const rec = tree.nodes.find((n) => n.id === id)
+        if (rec) {
+          rec.position = pos
+          rec.updatedAt = now
+        }
+      }
+      scheduleSharedSave()
+    } else {
+      void runPersist(async () => {
+        await Promise.all(
+          Array.from(nextPositions.entries()).map(([id, pos]) =>
+            updateNodePositionRecord(id, pos),
+          ),
+        )
+      })
+    }
+
+    showToast('Funis organizados da esquerda para a direita!')
+    setTimeout(() => {
+      void fitView({ padding: 0.2, duration: 350 })
+    }, 60)
+  }, [nodes, edges, setNodes, sharedTreeRef, scheduleSharedSave, runPersist, showToast, fitView])
+
   const actionsValue = useMemo(
     () => ({
       updateNodeData,
@@ -2773,6 +3027,7 @@ export function BoardCanvas() {
       openDocument,
       mapAdLandingPage,
       spawnConnectedCheckout,
+      openFunnelStoryboard,
       subboardItemCounts,
       sharePermission,
       canEdit,
@@ -2787,6 +3042,7 @@ export function BoardCanvas() {
       openDocument,
       mapAdLandingPage,
       spawnConnectedCheckout,
+      openFunnelStoryboard,
       subboardItemCounts,
       sharePermission,
       canEdit,
@@ -2823,10 +3079,12 @@ export function BoardCanvas() {
 
         {isReady && !shareLoadError && (
           <ReactFlow<BoardNode, BoardEdge>
-            nodes={nodes}
-            edges={edges}
+            nodes={displayNodes}
+            edges={displayEdges}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
+            onNodeMouseEnter={(_, node) => setHoveredNodeId(node.id)}
+            onNodeMouseLeave={() => setHoveredNodeId(null)}
             onNodeDragStart={canEdit ? handleNodeDragStart : undefined}
             onNodeDragStop={canEdit ? handleNodeDragStop : undefined}
             onNodesDelete={canEdit ? handleNodesDelete : undefined}
@@ -2869,6 +3127,13 @@ export function BoardCanvas() {
               zoomable
               maskColor="rgba(10, 10, 12, 0.72)"
               nodeColor={(node) => {
+                if (node.type === 'adcreative') return '#6366f1'
+                if (node.type === 'link') {
+                  const stage = (node.data as LinkNodeData).funnelStage
+                  if (stage === 'presell') return '#f59e0b'
+                  if (stage === 'checkout') return '#10b981'
+                  if (stage === 'vsl') return '#8b5cf6'
+                }
                 const accent = (node.data as { accent?: NoteAccentColor } | undefined)
                   ?.accent
                 return ACCENT_MINIMAP_COLORS[accent ?? 'neutral']
@@ -2979,6 +3244,18 @@ export function BoardCanvas() {
           </div>
         )}
 
+        {/* Floating Funnel HUD */}
+        <FunnelHud
+          adsCount={funnelStats.adsCount}
+          pagesCount={funnelStats.pagesCount}
+          checkoutsCount={funnelStats.checkoutsCount}
+          ticketLabel={funnelStats.ticketLabel}
+          filterMode={funnelFilterMode}
+          onChangeFilter={setFunnelFilterMode}
+          onAutoLayoutFunnels={handleAutoLayoutFunnels}
+          canEdit={canEdit}
+        />
+
         {/* Subtle Feedback Toast */}
         {toastMessage && (
           <div
@@ -3037,6 +3314,15 @@ export function BoardCanvas() {
           onClose={() => setIsShareOpen(false)}
           boardId={currentBoardId}
           boardTitle={currentBoardTitle}
+        />
+
+        {/* Funnel Storyboard Modal */}
+        <FunnelStoryboardModal
+          open={Boolean(storyboardRootNodeId)}
+          rootNodeId={storyboardRootNodeId}
+          nodes={nodes}
+          edges={edges}
+          onClose={() => setStoryboardRootNodeId(null)}
         />
 
         {/* Document Full Editor Modal */}

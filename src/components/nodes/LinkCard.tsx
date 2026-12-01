@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Handle, Position, type NodeProps } from '@xyflow/react'
+import { Handle, Position, useViewport, type NodeProps } from '@xyflow/react'
 import {
   Camera,
   ChevronDown,
@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Download,
   ExternalLink,
+  GitBranch,
   Globe,
   GripHorizontal,
   ImagePlus,
@@ -117,8 +118,15 @@ function readImageAsDataUrl(file: File): Promise<string> {
 }
 
 function LinkCardComponent({ id, data, selected }: NodeProps<LinkNode>) {
-  const { updateNodeData, deleteNode, spawnConnectedCheckout, canEdit, canDownload } =
-    useBoardActions()
+  const {
+    updateNodeData,
+    deleteNode,
+    spawnConnectedCheckout,
+    openFunnelStoryboard,
+    canEdit,
+    canDownload,
+  } = useBoardActions()
+  const isZoomedOut = useViewport().zoom < 0.48
   const [faviconError, setFaviconError] = useState(false)
   const [mediaTab, setMediaTab] = useState<'print' | 'video'>('print')
   const [viewMode, setViewMode] = useState<'desktop' | 'mobile'>('desktop')
@@ -351,7 +359,11 @@ function LinkCardComponent({ id, data, selected }: NodeProps<LinkNode>) {
       })
 
       try {
-        const result = await captureQuiz(safeUrl)
+        const result = await captureQuiz(safeUrl, 120, (progress) => {
+          updateNodeData(id, {
+            captureNote: progress.phase || `Capturando passo ${progress.step}...`,
+          })
+        })
         const patch: Partial<LinkNodeData> = {
           captureStatus: 'done',
           captureNote: '',
@@ -786,6 +798,21 @@ function LinkCardComponent({ id, data, selected }: NodeProps<LinkNode>) {
             </>
           )}
 
+          {/* Open Funnel Storyboard */}
+          {openFunnelStoryboard && (
+            <button
+              type="button"
+              onClick={() => openFunnelStoryboard(id)}
+              title="Ver jornada completa do funil"
+              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] font-medium text-indigo-200 hover:bg-indigo-500/15 border border-indigo-400/20 transition-opacity cursor-pointer ${
+                selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+              }`}
+            >
+              <GitBranch className="w-3 h-3" />
+              Jornada
+            </button>
+          )}
+
           {/* Open External Link */}
           {safeUrl && (
             <a
@@ -819,7 +846,31 @@ function LinkCardComponent({ id, data, selected }: NodeProps<LinkNode>) {
         </div>
       </div>
 
-      {/* Main Content */}
+      {isZoomedOut ? (
+        <div className="p-4 space-y-2.5">
+          <div className="text-base font-bold text-zinc-100 leading-snug line-clamp-2">
+            {data.title || hostname || data.url}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold tabular-nums">
+            {(data.checkoutPrice || data.price) && (
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-200">
+                {data.checkoutPrice || data.price}
+              </span>
+            )}
+            {screenshots.length > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-white/[0.08] border border-white/15 text-zinc-200">
+                {screenshots.length} {screenshots.length === 1 ? 'tela' : 'telas'}
+              </span>
+            )}
+          </div>
+          {hostname && (
+            <div className="text-[11px] font-mono text-zinc-400 truncate">
+              {hostname}
+            </div>
+          )}
+        </div>
+      ) : (
+      /* Main Content */
       <div className="p-3.5 space-y-2.5">
         {/* Title & URL */}
         <div className="flex items-start gap-2">
@@ -1057,7 +1108,13 @@ function LinkCardComponent({ id, data, selected }: NodeProps<LinkNode>) {
         {(canEdit || data.capturedSnapshotUrl || showStatusLine) && (
           <div className="nodrag flex flex-col gap-1">
             {(canEdit || data.capturedSnapshotUrl) && (
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div
+                className={`flex flex-wrap items-center gap-1.5 transition-opacity duration-150 ${
+                  screenshots.length > 0 && !isCapturing && !selected
+                    ? 'opacity-65 group-hover:opacity-100 group-focus-within:opacity-100'
+                    : 'opacity-100'
+                }`}
+              >
                 {canEdit && safeUrl && (
                   <button
                     type="button"
@@ -1298,6 +1355,7 @@ function LinkCardComponent({ id, data, selected }: NodeProps<LinkNode>) {
           )
         })()}
       </div>
+      )}
 
       {/* Full-Screen Lightbox Modal */}
       {lightboxOpen &&
